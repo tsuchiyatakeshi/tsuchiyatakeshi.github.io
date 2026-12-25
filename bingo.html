@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ビンゴ抽選機</title>
+<meta name="claude:search" content="ビンゴの番号を1〜75からランダムに抽選し、日本語の音声で読み上げるアプリ。いま出た番号を大きなボールで表示し、それまでに出た番号を順番の履歴と75マスの番号表の両方で一覧できる。パーティーや忘年会の進行用ビンゴマシン、ビンゴ抽選器。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<style>
+:root,:root[data-theme]{color-scheme:light;--bg:#fff;--panel:#f3f4f8;--ink:#1b1f3a;--mute:#5b6080;--line:#dde0ea;--soft:rgba(27,31,58,.07);--acc:#ffc61a;--B:#2f8cff;--I:#ff4d5e;--N:#9aa0b4;--G:#2fc27a;--O:#ff9a2f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:44px;border-radius:999px}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}
+.wrap{max-width:1240px;margin:0 auto;padding:16px clamp(16px,3vw,32px) 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h1{font:400 clamp(28px,5vw,44px)/1.05 Bungee,sans-serif;margin:0;letter-spacing:.02em}
+h1 span{color:var(--I)}
+.count{font-size:15px;color:var(--mute)}
+.count b{font:400 22px Bungee;color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:stretch}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}}
+.main{background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:18px}
+.ball{--c:var(--acc);width:min(62vw,300px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff 0 6%,transparent 40%),var(--c);display:grid;place-items:center;box-shadow:inset -14px -18px 30px rgba(0,0,0,.2),0 14px 30px rgba(27,31,58,.2)}
+.face{width:64%;aspect-ratio:1;border-radius:50%;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.face .l{font:400 clamp(20px,5vw,34px) Bungee;color:var(--c)}
+.face .n{font:400 clamp(54px,15vw,104px) Bungee;letter-spacing:-.02em}
+.face .hint{font-size:15px;font-weight:800;color:#555;text-align:center;padding:0 10px;line-height:1.3}
+.ball.spin{animation:wob .12s infinite alternate}
+.ball.pop{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes wob{from{transform:rotate(-4deg) scale(.97)}to{transform:rotate(4deg) scale(1.02)}}
+@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
+.prev{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px;min-height:44px}
+.draw{background:var(--acc);color:#1b1b1b;font-weight:800;font-size:22px;padding:14px 48px;box-shadow:0 6px 0 #b8901a;transition:transform .08s}
+.draw:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #b8901a}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tools button,.tools select{background:var(--soft);padding:8px 16px;font-size:15px}
+.tools select{font:inherit;font-size:16px;color:inherit;border:0;border-radius:999px;min-height:44px;padding:8px 14px}
+.tools select option{color:#111}
+.tools button[aria-pressed=false]{opacity:.55}
+</style>
+<div class="wrap">
+<header>
+  <h1>BIN<span>GO</span>!</h1>
+  <div class="count">出た数 <b id="cnt">0</b> / 75　残り <b id="left">75</b></div>
+</header>
+<div class="stage">
+<section class="main">
+  <div class="ball" id="ball"><div class="face" id="face"><div class="hint">ボタンを押して<br>抽選スタート</div></div></div>
+  <div class="prev" id="prev">ひとつ前：—</div>
+  <button class="draw" id="draw">抽選する</button>
+  <div class="tools">
+    <button id="say" aria-pressed="true">🔊 読み上げ ON</button>
+    <button id="again">もう一度読む</button>
+    <button id="undo">1つ戻す</button>
+    <button id="reset">リセット</button>
+    <select id="rate" aria-label="読み上げ速度"><option value="0.8">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.2">はやめ</option></select>
+  </div>
+</section>
+<style>
+.side{display:flex;flex-direction:column;gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:20px}
+.card h2{font-size:17px;margin:0 0 12px;font-weight:800}
+.card h2 small{font-weight:500;color:var(--mute);font-size:13px;margin-left:6px}
+.hist{display:flex;flex-wrap:wrap;gap:8px;max-height:260px;overflow:auto}
+.chip{--c:#888;display:flex;align-items:center;gap:6px;background:#fff;color:#111;border:1px solid var(--line);border-radius:999px;padding:3px 12px 3px 3px;font-weight:800}
+.chip i{font-style:normal;font:400 13px Bungee;background:var(--c);color:#fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+.chip.new{outline:3px solid var(--acc);border-color:#c99a00}
+.chip sub{font-size:11px;color:#777;font-weight:500;vertical-align:baseline}
+.empty{color:var(--mute);font-size:15px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.col{display:grid;gap:4px}
+.col h3{margin:0;text-align:center;font:400 20px Bungee;color:var(--c)}
+.cell{text-align:center;border-radius:8px;padding:2px 0;font-weight:800;font-size:15px;color:#b3b7c7;background:#fff;border:1px solid var(--line)}
+.cell.on{background:var(--c);border-color:var(--c);color:#fff}
+.cell.cur{box-shadow:0 0 0 3px var(--ink)}
+</style>
+<div class="side">
+  <section class="card">
+    <h2>出た番号<small>出た順・新しいものが先頭</small></h2>
+    <div class="hist" id="hist"></div>
+  </section>
+  <section class="card">
+    <h2>番号表</h2>
+    <div class="board" id="board"></div>
+  </section>
+</div>
+</div>
+</div>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;padding:16px;z-index:9}
+.dlg.open{display:grid}
+.dlg div{background:#fff;border-radius:22px;padding:24px;max-width:340px;text-align:center}
+.dlg p{margin:0 0 16px}
+.dlg button{padding:8px 22px;margin:4px;background:var(--soft)}
+.dlg button.ok{background:var(--I);color:#fff}
+</style>
+<div class="dlg" id="dlg"><div><p>すべての番号をクリアして最初からやり直しますか？</p><button id="no">やめる</button><button class="ok" id="yes">リセット</button></div></div>
+
+<script>
+{
+const L='BINGO',COL=['B','I','N','G','O'];
+const letter=n=>L[Math.floor((n-1)/15)];
+const $=id=>document.getElementById(id);
+let S={drawn:[],voice:true,rate:'1'};
+let busy=false;
+
+function save(){try{localStorage.setItem('bingo-state',JSON.stringify(S))}catch(e){}}
+function load(d){
+  if(d&&Array.isArray(d.drawn))return d;
+  try{const s=JSON.parse(localStorage.getItem('bingo-state'));if(s&&Array.isArray(s.drawn))return s}catch(e){}
+  return null;
+}
+
+/* 盤面の骨組み */
+$('board').innerHTML=COL.map((c,i)=>`<div class="col" style="--c:var(--${c})"><h3>${c}</h3>${
+  Array.from({length:15},(_,k)=>`<div class="cell" id="c${i*15+k+1}">${i*15+k+1}</div>`).join('')}</div>`).join('');
+
+function setBall(n){
+  const b=$('ball');
+  if(!n){b.style.setProperty('--c','var(--acc)');$('face').innerHTML='<div class="hint">ボタンを押して<br>抽選スタート</div>';return}
+  b.style.setProperty('--c',`var(--${letter(n)})`);
+  $('face').innerHTML=`<div class="l">${letter(n)}</div><div class="n">${n}</div>`;
+}
+
+function render(){
+  const d=S.drawn,cur=d[d.length-1],prv=d[d.length-2];
+  $('cnt').textContent=d.length;$('left').textContent=75-d.length;
+  setBall(cur);
+  $('prev').innerHTML=prv?`ひとつ前：<span class="chip" style="--c:var(--${letter(prv)})"><i>${letter(prv)}</i>${prv}</span>`:'ひとつ前：—';
+  $('hist').innerHTML=d.length?d.map((n,i)=>({n,i})).reverse().map(({n,i})=>
+    `<span class="chip${i===d.length-1?' new':''}" style="--c:var(--${letter(n)})"><i>${letter(n)}</i>${n}<sub>#${i+1}</sub></span>`).join('')
+    :'<span class="empty">まだ番号は出ていません</span>';
+  for(let n=1;n<=75;n++){const c=$('c'+n);c.classList.toggle('on',d.includes(n));c.classList.toggle('cur',n===cur)}
+  $('draw').disabled=busy||d.length>=75;
+  $('draw').textContent=d.length>=75?'全部出ました':'抽選する';
+  $('undo').disabled=busy||!d.length;$('again').disabled=!d.length;
+  $('say').setAttribute('aria-pressed',S.voice);$('say').textContent=S.voice?'🔊 読み上げ ON':'🔇 読み上げ OFF';
+  $('rate').value=S.rate;
+  save();
+}
+
+/* 読み上げ */
+const synth=window.speechSynthesis;
+let jaVoice=null;
+function pickVoice(){if(!synth)return;const v=synth.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=v.find(v=>/Kyoko|O-ren|Otoya|Hattori/i.test(v.name))||v[0]||null}
+if(synth){pickVoice();synth.onvoiceschanged=pickVoice}
+function speak(text){
+  if(!synth||!S.voice)return;
+  synth.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=+S.rate;
+  synth.speak(u);
+}
+/* iPhone/iPad は最初の発声をタップ内で行う必要があるため、無音で解錠しておく */
+function unlock(){if(!synth||unlock.done)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;synth.speak(u);unlock.done=true}
+const callText=n=>`${letter(n)}の、${n}。 ${letter(n)}、${n}番です。`;
+
+function draw(){
+  if(busy||S.drawn.length>=75)return;
+  unlock();
+  const pool=[];for(let n=1;n<=75;n++)if(!S.drawn.includes(n))pool.push(n);
+  const r=new Uint32Array(1);crypto.getRandomValues(r);
+  const pick=pool[r[0]%pool.length];
+  busy=true;render();
+  const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const b=$('ball');b.classList.remove('pop');
+  if(!reduce)b.classList.add('spin');
+  let t=0;const steps=reduce?0:16;
+  const tick=()=>{
+    if(t<steps){setBall(pool[Math.floor(Math.random()*pool.length)]);t++;setTimeout(tick,50+t*8);return}
+    b.classList.remove('spin');void b.offsetWidth;b.classList.add('pop');
+    S.drawn.push(pick);busy=false;render();speak(callText(pick));
+  };
+  tick();
+}
+
+$('draw').onclick=draw;
+$('again').onclick=()=>{unlock();const d=S.drawn;if(d.length)speak(callText(d[d.length-1]))};
+$('undo').onclick=()=>{if(!busy&&S.drawn.length){S.drawn.pop();render()}};
+$('say').onclick=()=>{S.voice=!S.voice;if(!S.voice&&synth)synth.cancel();else unlock();render()};
+$('rate').onchange=e=>{S.rate=e.target.value;render()};
+$('reset').onclick=()=>$('dlg').classList.add('open');
+$('no').onclick=()=>$('dlg').classList.remove('open');
+$('yes').onclick=()=>{S.drawn=[];if(synth)synth.cancel();$('dlg').classList.remove('open');render()};
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||$('dlg').classList.contains('open'))return;
+  if(e.code==='Space'||e.code==='Enter'){if(e.target.tagName!=='BUTTON'||e.target.id==='draw'){e.preventDefault();draw()}}
+});
+
+const start=d=>{const s=load(d);if(s)S=Object.assign(S,s,{drawn:s.drawn.filter(n=>n>=1&&n<=75)});render()};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
